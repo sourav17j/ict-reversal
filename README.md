@@ -7,7 +7,7 @@ A responsive Streamlit application for evidence-based ICT-style OHLCV analysis, 
 ## Features
 
 - 28 Forex major/minor pairs (no exotics) and the 33 requested crypto symbols.
-- CSV OHLCV ingestion, validation, timezone normalization, deterministic liquidity sweep, MSS, FVG, displacement, swing, order-block and premium/discount candidates.
+- Screenshot-first chart workflow: upload PNG/JPG/WEBP chart images for optional Gemini vision interpretation plus experimental OpenCV image-quality/color cues. Optional CSV OHLCV ingestion remains available for numeric liquidity sweep, MSS, FVG, displacement, swing, order-block and premium/discount detection.
 - Strict A+ gate: target, raid, displacement, MSS, valid zone, HTF alignment, stop and configurable minimum R:R.
 - Eight separate reversal-model evidence checklists.
 - MMSM and MMBM stage/status panels across supplied timeframe datasets; entry-ready is gated by raid, displacement, MSS, PD array and HTF alignment.
@@ -49,7 +49,7 @@ On Android Chrome, the easiest supported route is to deploy to Streamlit Communi
 streamlit run app.py
 ```
 
-Open the local URL shown in the terminal. Select **ICT Chart Analyzer**, choose market/symbol/timeframe, upload a CSV with `open, high, low, close` columns (optional `timestamp, volume`), and analyze. Multiple timeframe screenshots can be uploaded for experimental image quality inspection; actual numeric HTF alignment must be separately verified and explicitly checked.
+Open the local URL shown in the terminal. Select **ICT Chart Analyzer**, choose market/symbol/timeframe, upload a CSV with `open, high, low, close` columns (optional `timestamp, volume`), and analyze. Multiple screenshots can be uploaded together and an optional HTF screenshot can be attached for visual context. HTF alignment is not verified by screenshots; use numeric HTF OHLCV candles for that gate.
 
 ## OHLCV CSV format
 

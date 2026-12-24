@@ -99,7 +99,7 @@ if page=="Dashboard":
         state=st.session_state.analysis; st.subheader(f"{state['symbol']} · {state['timeframe']}"); render_summary(state["result"]); show_mm_panels(state["data"],False)
     else:
         st.markdown("### Start with chart data")
-        st.write("Open **ICT Chart Analyzer** and upload an OHLCV CSV. Dashboard panels will populate from that analysis.")
+        st.write("Open **ICT Chart Analyzer** and upload chart screenshots for Gemini vision analysis. For numeric confirmations, use the optional OHLCV section.")
     st.subheader("Session clock")
     s=session_status(display_timezone=DEFAULT_TIMEZONE); st.write(f"UTC: {s['utc']} · Local: {s['local']}")
     st.write(" · ".join(f"{k}: {'ACTIVE' if v else 'inactive'}" for k,v in s["sessions"].items()))
@@ -107,38 +107,89 @@ if page=="Dashboard":
     st.caption("No trade is automatically executed. Estimates are not calibrated win rates.")
 
 elif page=="ICT Chart Analyzer":
-    c1,c2,c3=st.columns(3); category=c1.selectbox("Market",["Forex","Crypto"]); symbols=list_pairs(category)
-    symbol=c2.selectbox("Symbol",symbols,index=0); tf=c3.selectbox("Timeframe",TIMEFRAMES,index=6)
-    upload=st.file_uploader("Upload OHLCV CSV (timestamp, open, high, low, close, optional volume)",type=["csv"])
-    htf_upload=st.file_uploader("Optional higher-timeframe OHLCV CSV (needed to verify HTF alignment)",type=["csv"],key="htf_csv")
-    df=load_csv(upload); htf_df=load_csv(htf_upload) if htf_upload else None
-    htf_alignment={"bullish":False,"bearish":False}
-    if htf_df is not None:
-        try:
-            htf_alignment={"bullish":verify_htf_alignment(htf_df,"bullish")["aligned"],"bearish":verify_htf_alignment(htf_df,"bearish")["aligned"]}
-            st.caption(f"HTF evidence: bullish={htf_alignment['bullish']} · bearish={htf_alignment['bearish']} (MSS + displacement on uploaded HTF candles)")
-        except Exception as e: st.warning(f"HTF evidence unavailable: {e}")
-    if df is not None:
-        if st.button("Analyze chart",type="primary",use_container_width=True):
+    st.subheader("Screenshot-first ICT vision analyzer")
+    st.info("Upload chart screenshots directly. Gemini vision can describe visible structure; OpenCV adds experimental image-quality and color cues. Screenshot pixels cannot verify exact prices, precise FVG boundaries, or an A+ setup.")
+    c1,c2,c3=st.columns(3)
+    category=c1.selectbox("Market",["Forex","Crypto"])
+    symbols=list_pairs(category)
+    symbol=c2.selectbox("Symbol",symbols,index=0)
+    tf=c3.selectbox("Screenshot timeframe",TIMEFRAMES,index=6)
+    screenshots=st.file_uploader("Upload chart screenshot(s) — PNG, JPG or WEBP",type=["png","jpg","jpeg","webp"],accept_multiple_files=True,key="vision_charts")
+    htf_screens=st.file_uploader("Optional higher-timeframe screenshot(s) — for visual context only",type=["png","jpg","jpeg","webp"],accept_multiple_files=True,key="vision_htf")
+    if st.button("Analyze uploaded chart images",type="primary",use_container_width=True):
+        if not screenshots:
+            st.warning("Upload at least one chart screenshot first.")
+        else:
+            client=make_client()
+            vision_items=[]
+            for idx,img in enumerate(screenshots):
+                try:
+                    raw=img.getvalue()
+                    cv=inspect_chart(raw)
+                    mime=img.type or "image/png"
+                    prompt=(
+                        "You are an ICT chart-reading assistant. Inspect only what is visibly present in this screenshot. "
+                        f"Instrument selected by user: {symbol}. User-supplied timeframe label: {tf}. "
+                        "Return sections: (1) visible chart context and screenshot quality, (2) apparent swing highs/lows and visible liquidity candidates, "
+                        "(3) possible sweep/raid evidence, (4) possible displacement/MSS/BOS evidence, (5) possible FVG/IFVG/OB zones, "
+                        "(6) bullish and bearish scenario, (7) what cannot be verified. "
+                        "For every technical observation use one of: VISUALLY SUGGESTED, NOT VISIBLE, or CANNOT VERIFY. "
+                        "Do not invent prices, candle values, timestamps, session highs/lows, HTF alignment, or confirmation. "
+                        "Do not call a setup A+ or ENTRY READY from an image alone. Explain that exact levels require calibrated price axis or OHLCV data."
+                    )
+                    try:
+                        result=client.generate_image(prompt,raw,mime_type=mime)
+                        analysis_text=result.text
+                        model_used=result.model
+                    except GeminiError as e:
+                        analysis_text=f"Gemini vision unavailable: {e}. OpenCV-only inspection is shown; no ICT conditions can be confirmed from this fallback."
+                        model_used="Unavailable"
+                    vision_items.append({"name":img.name,"timeframe":tf,"vision":analysis_text,"model":model_used,"cv":{k:v for k,v in cv.items() if k not in ("image","annotated")}})
+                    with st.expander(f"{img.name} · {tf}",expanded=True):
+                        st.image(cv["image"],caption=f"Original screenshot · {cv['quality']}",use_container_width=True)
+                        st.markdown(analysis_text)
+                        st.caption(f"Vision model: {model_used} · CV quality: {cv['quality']} · {cv['warning']}")
+                except Exception as e:
+                    st.error(f"Could not inspect {img.name}: {e}")
+            for idx,img in enumerate(htf_screens or []):
+                try:
+                    cv=inspect_chart(img.getvalue())
+                    st.image(cv["image"],caption=f"HTF visual context only · {img.name}",use_container_width=True)
+                    vision_items.append({"name":img.name,"timeframe":"HTF (user supplied)","vision":"Higher-timeframe screenshot supplied as visual context only. Numeric HTF alignment is NOT VERIFIED.","model":"Not analyzed","cv":{k:v for k,v in cv.items() if k not in ("image","annotated")}})
+                except Exception as e: st.error(f"Could not inspect HTF image {img.name}: {e}")
+            if vision_items:
+                st.session_state.chart_vision={"symbol":symbol,"timeframe":tf,"items":vision_items}
+                st.success(f"Inspected {len(vision_items)} screenshot(s). Visual observations are not numeric confirmations.")
+                st.warning("NO TRADE – A+ CONDITIONS NOT COMPLETE. Image-only analysis cannot verify exact entry, stop, targets, risk/reward, or numeric higher-timeframe alignment.")
+                st.download_button("Download image analysis JSON",json.dumps(st.session_state.chart_vision,indent=2,default=str),file_name=f"{symbol}_{tf}_vision_analysis.json",mime="application/json",use_container_width=True)
+    if st.session_state.get("chart_vision"):
+        st.subheader("Latest screenshot analysis")
+        st.caption(f"{st.session_state.chart_vision['symbol']} · {len(st.session_state.chart_vision['items'])} image(s)")
+        for item in st.session_state.chart_vision["items"]:
+            with st.expander(f"{item['name']} · {item['timeframe']}"):
+                st.markdown(item["vision"])
+                st.json(item["cv"])
+    with st.expander("Advanced numeric mode — optional OHLCV CSV"):
+        st.caption("Use this only when you have real candle data. Numeric ICT detectors and the A+ gate run on OHLCV, not screenshot pixels.")
+        upload=st.file_uploader("OHLCV CSV (timestamp, open, high, low, close, optional volume)",type=["csv"],key="numeric_ohlcv")
+        htf_upload=st.file_uploader("Optional higher-timeframe OHLCV CSV (required for numeric HTF alignment)",type=["csv"],key="numeric_htf_csv")
+        df=load_csv(upload); htf_df=load_csv(htf_upload) if htf_upload else None
+        htf_alignment={"bullish":False,"bearish":False}
+        if htf_df is not None:
             try:
-                a=show_analysis(symbol,tf,df,htf_alignment); st.success("Analysis complete")
+                htf_alignment={"bullish":verify_htf_alignment(htf_df,"bullish")["aligned"],"bearish":verify_htf_alignment(htf_df,"bearish")["aligned"]}
+                st.caption(f"Numeric HTF evidence: bullish={htf_alignment['bullish']} · bearish={htf_alignment['bearish']}")
+            except Exception as e: st.warning(f"HTF evidence unavailable: {e}")
+        if df is not None and st.button("Run numeric OHLCV analysis",key="run_numeric_analysis",use_container_width=True):
+            try:
+                a=show_analysis(symbol,tf,df,htf_alignment); st.success("Numeric analysis complete")
+                render_summary(a)
+                fig=go.Figure(data=[go.Candlestick(open=df.open,high=df.high,low=df.low,close=df.close,name=symbol)])
+                fig.update_layout(template="plotly_dark",height=420,xaxis_rangeslider_visible=False,margin=dict(l=8,r=8,t=25,b=8))
+                st.plotly_chart(fig,use_container_width=True); show_mm_panels(df,htf_alignment)
+                rep=build_report(symbol,tf,a)
+                st.download_button("Download numeric JSON report",to_json(rep),file_name=f"{symbol}_{tf}_ict_report.json",mime="application/json")
             except Exception as e: st.error(str(e))
-        if st.session_state.analysis and st.session_state.analysis["symbol"]==symbol:
-            a=st.session_state.analysis["result"]; render_summary(a)
-            fig=go.Figure(data=[go.Candlestick(open=df.open,high=df.high,low=df.low,close=df.close,name=symbol)])
-            fig.update_layout(template="plotly_dark",height=420,xaxis_rangeslider_visible=False,margin=dict(l=8,r=8,t=25,b=8))
-            st.plotly_chart(fig,use_container_width=True)
-            show_mm_panels(df,htf_alignment)
-            rep=build_report(symbol,tf,a)
-            st.download_button("Download JSON report",to_json(rep),file_name=f"{symbol}_{tf}_ict_report.json",mime="application/json",use_container_width=True)
-            st.download_button("Download Markdown report",report_markdown(rep),file_name=f"{symbol}_{tf}_ict_report.md",mime="text/markdown",use_container_width=True)
-    st.divider(); st.subheader("Chart screenshot inspection (experimental)")
-    imgs=st.file_uploader("Upload one or more chart screenshots",type=["png","jpg","jpeg","webp"],accept_multiple_files=True)
-    for img in imgs or []:
-        try:
-            cv=inspect_chart(img.getvalue()); st.image(cv["image"],caption=f"{img.name} · {cv['quality']}",use_container_width=True)
-            st.json({k:v for k,v in cv.items() if k not in ("image","annotated")})
-        except Exception as e: st.error(f"{img.name}: {e}")
 
 elif page=="Multi-Pair Scanner":
     cat=st.selectbox("Category",["All","Forex","Crypto"]); pairs=list_pairs(cat)
@@ -198,6 +249,8 @@ elif page=="AI Trading Assistant":
     if prompt:
         st.session_state.chat.append({"role":"user","content":prompt})
         context="No chart analysis currently loaded. Do not claim chart evidence."
+        if st.session_state.get("chart_vision"):
+            context += "\nLatest screenshot vision context (visual suggestions only; not numeric confirmation): " + json.dumps(st.session_state.chart_vision,default=str)
         if st.session_state.analysis:
             state=st.session_state.analysis; context=f"Latest analysis for {state['symbol']} {state['timeframe']}: {json.dumps(state['result'],default=str)}"
         system="You are an educational ICT trading assistant. Explain concepts carefully. Never invent price data, confirmed chart evidence, or HTF alignment. Treat probabilities as heuristic estimates, never win rates. Do not promise profit or execute trades."
