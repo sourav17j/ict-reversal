@@ -49,7 +49,7 @@ On Android Chrome, the easiest supported route is to deploy to Streamlit Communi
 streamlit run app.py
 ```
 
-Open the local URL shown in the terminal. Select **ICT Chart Analyzer**, choose market/symbol/timeframe, upload a CSV with `open, high, low, close` columns (optional `timestamp, volume`), and analyze. Multiple timeframe screenshots can be uploaded for experimental image quality inspection; actual numeric HTF alignment is checked only when a higher-timeframe OHLCV CSV is also supplied; alignment requires HTF MSS and displacement in the same direction.
+Open the local URL shown in the terminal. Select **ICT Chart Analyzer**, choose market/symbol/timeframe, upload a CSV with `open, high, low, close` columns (optional `timestamp, volume`), and analyze. Multiple timeframe screenshots can be uploaded for experimental image quality inspection; actual numeric HTF alignment must be separately verified and explicitly checked.
 
 ## OHLCV CSV format
 
@@ -72,7 +72,7 @@ Open **Multi-Pair Scanner**, filter/search supported symbols, select symbols, up
 
 ## MMSM / MMBM and multi-timeframe
 
-MMSM evaluates bearish BSL raid, bearish displacement, MSS, bearish FVG/OB and premium context. MMBM evaluates bullish SSL raid, bullish displacement, MSS, bullish FVG/OB and discount context. The current UI evaluates the supplied timeframe and does not infer missing Daily/H4/H1/M15/M5/M1 datasets. Entry-ready requires supplied HTF OHLCV with directionally aligned MSS and displacement; missing HTF data blocks the status. “Accumulation” is only a narrow-range proxy, not a definitive institutional phase label.
+MMSM evaluates bearish BSL raid, bearish displacement, MSS, bearish FVG/OB and premium context. MMBM evaluates bullish SSL raid, bullish displacement, MSS, bullish FVG/OB and discount context. The current UI evaluates the supplied timeframe and does not infer missing Daily/H4/H1/M15/M5/M1 datasets. Entry-ready requires a manually verified HTF alignment input. “Accumulation” is only a narrow-range proxy, not a definitive institutional phase label.
 
 ## GitHub and Streamlit Community Cloud
 
